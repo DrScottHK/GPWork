@@ -252,11 +252,14 @@
           { label: 'nausea', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'vomiting', placeholder: '選填 (例: 3 days, frequency)' },
           { label: 'dizziness', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'vertigo', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'diarrhea', placeholder: '選填 (例: 3 days, frequency)' },
           { label: 'constipation', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'fever', placeholder: '選填 (例: 3 days, max temp)' },
           { label: 'anorexia / loss of appetite', placeholder: '選填 (例: 3 days, severity)' },
-          { label: 'heartburn / dyspepsia', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'acid reflux', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'belching', placeholder: '選填 (例: 3 days, frequency)' },
+          { label: 'flatus', placeholder: '選填 (例: 3 days, frequency)' },
           { label: 'abdomen soft, non-tender', placeholder: '選填 (例: no distension)' },
           { label: 'guarding / rebound tenderness', placeholder: '選填 (例: location)' },
           { label: 'mass', placeholder: '選填 (例: location, size)' },
@@ -375,7 +378,9 @@
     // Special rules constants
     const SPECIAL_NO_PLUS_VE_OR_NEG = new Set([
       'chest clear on auscultation',
-      'chaperone by'
+      'chaperone by',
+      'abdomen soft, non-tender',
+      'bowel sounds present & normal'
     ]);
 
     const URTI_BOTTOM_FIXED_ORDER = [
@@ -641,14 +646,16 @@
           const trimmedNote = item.note.trim();
           const isSpecial = !item.isCustom && SPECIAL_NO_PLUS_VE_OR_NEG.has(item.label);
 
-          if (isSpecial) {
-            if (!item.checked) return null; // Never output when unchecked
-            const text = trimmedNote ? `${item.label} ${trimmedNote}` : item.label;
-            return { text, type: 'positive' };
+          if (isSpecial && !item.checked) {
+            return null; // Never output when unchecked
           }
 
           if (item.checked) {
-            const text = trimmedNote ? `${item.label} ${trimmedNote}` : `${item.label} +ve`;
+            const text = trimmedNote
+              ? `${item.label} ${trimmedNote}`
+              : isSpecial
+                ? item.label
+                : `${item.label} +ve`;
             return { text, type: 'positive' };
           } else {
             if (!showNegatives) return null;
@@ -928,7 +935,9 @@
                   </div>
                 ) : (
                   filteredSymptoms.map((symptom) => {
-                    const isSpecialNoPlus = !symptom.isCustom && SPECIAL_NO_PLUS_VE_OR_NEG.has(symptom.label);
+                    const isSpecialNoPlus =
+                      !symptom.isCustom &&
+                      SPECIAL_NO_PLUS_VE_OR_NEG.has(symptom.label);
                     const isChaperoneRow = symptom.label.trim().toLowerCase() === 'chaperone by';
 
                     return (
