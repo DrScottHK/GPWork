@@ -1,739 +1,1040 @@
-<!DOCTYPE html >
-<html lang="zh-HK">
+<!DOCTYPE html>
+<html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GP Consultation Notes Generator</title>
-  <!-- Tailwind CSS -->
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- React 18 & ReactDOM -->
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <!-- Babel Standalone -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <!-- React 18 & ReactDOM 18 UMD Production Builds -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel Standalone for JSX compilation in browser -->
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <style>
-    /* Custom scrollbar styling */
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    /* Custom thin scrollbars for clinical density & clean terminal preview */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased selection:bg-teal-500 selection:text-white">
+<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-sky-500/20 selection:text-sky-900">
   <div id="root"></div>
 
   <script type="text/babel">
-    // SVG Icons to eliminate runtime script dependencies
-    const Icons = {
-      Check: () => (
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-        </svg>
-      ),
-      Copy: () => (
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-        </svg>
-      ),
-      RotateCcw: () => (
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-        </svg>
-      ),
-      Plus: () => (
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-        </svg>
-      ),
-      Search: () => (
-        <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
-      ),
-      FileText: () => (
-        <svg className="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-      ),
-      Trash2: () => (
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-        </svg>
-      ),
-      CheckSquare: () => (
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
-      Square: () => (
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <rect width="18" height="18" x="3" y="3" rx="2" strokeWidth="2" />
-        </svg>
-      ),
-      CheckCircle2: () => (
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      )
+    const { useState, useMemo, useRef, useEffect } = React;
+
+    // =========================================================================
+    // INLINE SVG ICON COMPONENTS (Zero external icon dependencies)
+    // =========================================================================
+    const SearchIcon = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="8" />
+        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+      </svg>
+    );
+
+    const XIcon = ({ className = "w-3.5 h-3.5" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    );
+
+    const TrashIcon = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="3 6 5 6 21 6" />
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        <line x1="10" y1="11" x2="10" y2="17" />
+        <line x1="14" y1="11" x2="14" y2="17" />
+      </svg>
+    );
+
+    const PlusIcon = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+      </svg>
+    );
+
+    const CopyIcon = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+      </svg>
+    );
+
+    const CheckIcon = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="20 6 9 17 4 12" />
+      </svg>
+    );
+
+    const RotateCcwIcon = ({ className = "w-3.5 h-3.5" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="1 4 1 10 7 10" />
+        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+      </svg>
+    );
+
+    const TerminalIcon = ({ className = "w-4 h-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="4 17 10 11 4 5" />
+        <line x1="12" y1="19" x2="20" y2="19" />
+      </svg>
+    );
+
+    // =========================================================================
+    // STATIC TAILWIND COLOR THEME MAPPINGS (No dynamic interpolation)
+    // =========================================================================
+    const THEME_STYLES = {
+      sky: {
+        dot: 'bg-sky-400',
+        headerDot: 'bg-sky-500 ring-4 ring-sky-500/15',
+        sidebarActive: 'bg-sky-500/15 text-sky-300 border-sky-500/40 shadow-sm',
+        badgeActive: 'bg-sky-500 text-white',
+        badgeInactive: 'bg-slate-800 text-sky-400 border border-sky-500/30',
+        checkboxAccent: 'accent-sky-600 focus:ring-sky-500',
+        rowCheckedBg: 'bg-sky-50/50 border-sky-200/80',
+        posBadge: 'bg-sky-100 text-sky-700 border-sky-200',
+        addBtn: 'bg-sky-600 hover:bg-sky-700 text-white',
+        inputFocus: 'focus:border-sky-500 focus:ring-sky-500/20',
+      },
+      amber: {
+        dot: 'bg-amber-400',
+        headerDot: 'bg-amber-500 ring-4 ring-amber-500/15',
+        sidebarActive: 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-sm',
+        badgeActive: 'bg-amber-500 text-slate-950 font-bold',
+        badgeInactive: 'bg-slate-800 text-amber-400 border border-amber-500/30',
+        checkboxAccent: 'accent-amber-500 focus:ring-amber-500',
+        rowCheckedBg: 'bg-amber-50/50 border-amber-200/80',
+        posBadge: 'bg-amber-100 text-amber-800 border-amber-200',
+        addBtn: 'bg-amber-500 hover:bg-amber-600 text-white',
+        inputFocus: 'focus:border-amber-500 focus:ring-amber-500/20',
+      },
+      indigo: {
+        dot: 'bg-indigo-400',
+        headerDot: 'bg-indigo-500 ring-4 ring-indigo-500/15',
+        sidebarActive: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 shadow-sm',
+        badgeActive: 'bg-indigo-500 text-white',
+        badgeInactive: 'bg-slate-800 text-indigo-400 border border-indigo-500/30',
+        checkboxAccent: 'accent-indigo-600 focus:ring-indigo-500',
+        rowCheckedBg: 'bg-indigo-50/50 border-indigo-200/80',
+        posBadge: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+        addBtn: 'bg-indigo-600 hover:bg-indigo-700 text-white',
+        inputFocus: 'focus:border-indigo-500 focus:ring-indigo-500/20',
+      },
+      emerald: {
+        dot: 'bg-emerald-400',
+        headerDot: 'bg-emerald-500 ring-4 ring-emerald-500/15',
+        sidebarActive: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 shadow-sm',
+        badgeActive: 'bg-emerald-500 text-white',
+        badgeInactive: 'bg-slate-800 text-emerald-400 border border-emerald-500/30',
+        checkboxAccent: 'accent-emerald-600 focus:ring-emerald-500',
+        rowCheckedBg: 'bg-emerald-50/50 border-emerald-200/80',
+        posBadge: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+        addBtn: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+        inputFocus: 'focus:border-emerald-500 focus:ring-emerald-500/20',
+      },
+      purple: {
+        dot: 'bg-purple-400',
+        headerDot: 'bg-purple-500 ring-4 ring-purple-500/15',
+        sidebarActive: 'bg-purple-500/15 text-purple-300 border-purple-500/40 shadow-sm',
+        badgeActive: 'bg-purple-500 text-white',
+        badgeInactive: 'bg-slate-800 text-purple-400 border border-purple-500/30',
+        checkboxAccent: 'accent-purple-600 focus:ring-purple-500',
+        rowCheckedBg: 'bg-purple-50/50 border-purple-200/80',
+        posBadge: 'bg-purple-100 text-purple-700 border-purple-200',
+        addBtn: 'bg-purple-600 hover:bg-purple-700 text-white',
+        inputFocus: 'focus:border-purple-500 focus:ring-purple-500/20',
+      },
+      cyan: {
+        dot: 'bg-cyan-400',
+        headerDot: 'bg-cyan-500 ring-4 ring-cyan-500/15',
+        sidebarActive: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 shadow-sm',
+        badgeActive: 'bg-cyan-500 text-slate-950 font-bold',
+        badgeInactive: 'bg-slate-800 text-cyan-400 border border-cyan-500/30',
+        checkboxAccent: 'accent-cyan-600 focus:ring-cyan-500',
+        rowCheckedBg: 'bg-cyan-50/50 border-cyan-200/80',
+        posBadge: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+        addBtn: 'bg-cyan-600 hover:bg-cyan-700 text-white',
+        inputFocus: 'focus:border-cyan-500 focus:ring-cyan-500/20',
+      },
+      fuchsia: {
+        dot: 'bg-fuchsia-400',
+        headerDot: 'bg-fuchsia-500 ring-4 ring-fuchsia-500/15',
+        sidebarActive: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40 shadow-sm',
+        badgeActive: 'bg-fuchsia-500 text-white',
+        badgeInactive: 'bg-slate-800 text-fuchsia-400 border border-fuchsia-500/30',
+        checkboxAccent: 'accent-fuchsia-600 focus:ring-fuchsia-500',
+        rowCheckedBg: 'bg-fuchsia-50/50 border-fuchsia-200/80',
+        posBadge: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200',
+        addBtn: 'bg-fuchsia-600 hover:bg-fuchsia-700 text-white',
+        inputFocus: 'focus:border-fuchsia-500 focus:ring-fuchsia-500/20',
+      },
+      rose: {
+        dot: 'bg-rose-400',
+        headerDot: 'bg-rose-500 ring-4 ring-rose-500/15',
+        sidebarActive: 'bg-rose-500/15 text-rose-300 border-rose-500/40 shadow-sm',
+        badgeActive: 'bg-rose-500 text-white',
+        badgeInactive: 'bg-slate-800 text-rose-400 border border-rose-500/30',
+        checkboxAccent: 'accent-rose-600 focus:ring-rose-500',
+        rowCheckedBg: 'bg-rose-50/50 border-rose-200/80',
+        posBadge: 'bg-rose-100 text-rose-700 border-rose-200',
+        addBtn: 'bg-rose-600 hover:bg-rose-700 text-white',
+        inputFocus: 'focus:border-rose-500 focus:ring-rose-500/20',
+      },
     };
 
-    const INITIAL_DIAGNOSES = [
+    // =========================================================================
+    // EXACT CLINICAL DIAGNOSIS DEFINITIONS & SYMPTOM LISTS
+    // =========================================================================
+    const DEFAULT_PLACEHOLDER = '選填 (例: 3 days, severity / location)';
+    const CHAPERONE_NAMES = ['Wah', 'Janice', 'Karen', 'Joee'];
+
+    const INITIAL_TABS_CONFIG = [
       {
         id: 'urti',
         name: 'URTI',
         fullName: 'Upper Respiratory Tract Infection',
+        theme: 'sky',
         symptoms: [
-          { id: 'urti_1', label: 'runny nose', checked: false, note: '' },
-          { id: 'urti_2', label: 'blocked nose', checked: false, note: '' },
-          { id: 'urti_3', label: 'cough', checked: false, note: '' },
-          { id: 'urti_4', label: 'sputum', checked: false, note: '' },
-          { id: 'urti_5', label: 'sore throat', checked: false, note: '' },
-          { id: 'urti_6', label: 'fever', checked: false, note: '' },
-          { id: 'urti_7', label: 'headache', checked: false, note: '' },
-          { id: 'urti_8', label: 'myalgia', checked: false, note: '' },
-          { id: 'urti_9', label: 'shortness of breath', checked: false, note: '' },
-          { id: 'urti_10', label: 'throat congestion', checked: false, note: '' },
-          { id: 'urti_11', label: 'tonsils enlargement', checked: false, note: '' },
-          { id: 'urti_12', label: 'chest clear on auscultation', checked: false, note: '' },
-          { id: 'urti_13', label: 'chaperone by', checked: false, note: '' }
+          { label: 'runny nose', placeholder: '選填 (例: 3 days, colour)' },
+          { label: 'blocked nose', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'cough', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'sputum', placeholder: '選填 (例: 3 days, colour)' },
+          { label: 'sore throat', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'fever', placeholder: '選填 (例: 3 days, max temp)' },
+          { label: 'headache', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'dizziness', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'myalgia', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'shortness of breath', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'throat congestion', placeholder: '選填 (例: severity)' },
+          { label: 'tonsils enlargement', placeholder: '選填 (例: severity, exudate)' },
+          { label: 'chest clear on auscultation', placeholder: '選填 (例: good air entry)' },
+          { label: 'chaperone by', placeholder: '選填 (例: Wah, Janice)' },
         ]
       },
       {
-        id: 'abdo_pain',
+        id: 'abdomen',
         name: 'Abdomen',
         fullName: 'Abdominal Pain & Gastrointestinal Symptoms',
+        theme: 'amber',
         symptoms: [
-          { id: 'abdo_1', label: 'abdominal pain', checked: false, note: '' },
-          { id: 'abdo_2', label: 'nausea', checked: false, note: '' },
-          { id: 'abdo_3', label: 'vomiting', checked: false, note: '' },
-          { id: 'abdo_4', label: 'diarrhea', checked: false, note: '' },
-          { id: 'abdo_5', label: 'constipation', checked: false, note: '' },
-          { id: 'abdo_6', label: 'fever', checked: false, note: '' },
-          { id: 'abdo_7', label: 'anorexia / loss of appetite', checked: false, note: '' },
-          { id: 'abdo_8', label: 'heartburn / dyspepsia', checked: false, note: '' },
-          { id: 'abdo_9', label: 'abdomen soft, non-tender', checked: false, note: '' },
-          { id: 'abdo_10', label: 'guarding / rebound tenderness', checked: false, note: '' },
-          { id: 'abdo_11', label: 'mass', checked: false, note: '' },
-          { id: 'abdo_12', label: 'bowel sounds present & normal', checked: false, note: '' },
-          { id: 'abdo_13', label: 'chaperone by', checked: false, note: '' }
+          { label: 'abdominal pain', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'nausea', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'vomiting', placeholder: '選填 (例: 3 days, frequency)' },
+          { label: 'dizziness', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'diarrhea', placeholder: '選填 (例: 3 days, frequency)' },
+          { label: 'constipation', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'fever', placeholder: '選填 (例: 3 days, max temp)' },
+          { label: 'anorexia / loss of appetite', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'heartburn / dyspepsia', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'abdomen soft, non-tender', placeholder: '選填 (例: no distension)' },
+          { label: 'guarding / rebound tenderness', placeholder: '選填 (例: location)' },
+          { label: 'mass', placeholder: '選填 (例: location, size)' },
+          { label: 'bowel sounds present & normal', placeholder: '選填 (例: normoactive)' },
+          { label: 'chaperone by', placeholder: '選填 (例: Wah, Janice)' },
         ]
       },
       {
         id: 'neck_back',
         name: 'Neck / Back Pain',
         fullName: 'Neck & Back Spine Pain',
+        theme: 'indigo',
         symptoms: [
-          { id: 'nb_1', label: 'neck pain', checked: false, note: '' },
-          { id: 'nb_2', label: 'low back pain', checked: false, note: '' },
-          { id: 'nb_3', label: 'radiation to upper limb', checked: false, note: '' },
-          { id: 'nb_4', label: 'radiation to lower limb', checked: false, note: '' },
-          { id: 'nb_5', label: 'numbness / paresthesia', checked: false, note: '' },
-          { id: 'nb_6', label: 'muscle weakness', checked: false, note: '' },
-          { id: 'nb_7', label: 'stiffness / restricted ROM', checked: false, note: '' },
-          { id: 'nb_8', label: 'history of trauma / heavy lifting', checked: false, note: '' },
-          { id: 'nb_9', label: 'red flags (fever/bowel/bladder dysfunction)', checked: false, note: '' }
+          { label: 'neck pain', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'low back pain', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'radiation to upper limb', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'radiation to lower limb', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'numbness / paresthesia', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'muscle weakness', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'stiffness / restricted ROM', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'history of trauma / heavy lifting', placeholder: '選填 (例: 3 days, mechanism)' },
+          { label: 'red flags (fever/bowel/bladder dysfunction)', placeholder: '選填 (例: 3 days, details)' },
         ]
       },
       {
-        id: 'msk_pain',
+        id: 'msk',
         name: 'MSK Pain',
         fullName: 'Musculoskeletal Pain',
+        theme: 'emerald',
         symptoms: [
-          { id: 'msk_1', label: 'local pain', checked: false, note: '' },
-          { id: 'msk_2', label: 'joint swelling', checked: false, note: '' },
-          { id: 'msk_3', label: 'increased warmth', checked: false, note: '' },
-          { id: 'msk_4', label: 'restricted range of motion', checked: false, note: '' },
-          { id: 'msk_5', label: 'crepitus', checked: false, note: '' },
-          { id: 'msk_6', label: 'numbness / paresthesia', checked: false, note: '' },
-          { id: 'msk_7', label: 'erythema / redness', checked: false, note: '' },
-          { id: 'msk_8', label: 'muscle weakness', checked: false, note: '' },
-          { id: 'msk_9', label: 'history of trauma / injury', checked: false, note: '' }
+          { label: 'local pain', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'joint swelling', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'increased warmth', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'restricted range of motion', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'crepitus', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'numbness / paresthesia', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'erythema / redness', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'muscle weakness', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'history of trauma / injury', placeholder: '選填 (例: 3 days, mechanism)' },
         ]
       },
       {
         id: 'uti',
         name: 'UTI',
         fullName: 'Urinary Tract Infection',
+        theme: 'purple',
         symptoms: [
-          { id: 'uti_1', label: 'dysuria', checked: false, note: '' },
-          { id: 'uti_2', label: 'urinary frequency', checked: false, note: '' },
-          { id: 'uti_3', label: 'urinary urgency', checked: false, note: '' },
-          { id: 'uti_4', label: 'gross hematuria', checked: false, note: '' },
-          { id: 'uti_5', label: 'fever / chills', checked: false, note: '' },
-          { id: 'uti_6', label: 'flank pain / CVA tenderness', checked: false, note: '' },
-          { id: 'uti_7', label: 'suprapubic pain', checked: false, note: '' },
-          { id: 'uti_8', label: 'abnormal urethral/vaginal discharge', checked: false, note: '' }
+          { label: 'dysuria', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'urinary frequency', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'urinary urgency', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'hematuria', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'PV discharge', placeholder: '選填 (例: 3 days, colour)' },
+          { label: 'fever / chills', placeholder: '選填 (例: 3 days, max temp)' },
+          { label: 'flank pain / CVA tenderness', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'suprapubic pain', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'abnormal urethral/vaginal discharge', placeholder: '選填 (例: 3 days, colour)' },
         ]
       },
       {
         id: 'eye',
         name: 'Eye',
         fullName: 'Eye & Ocular Symptoms',
+        theme: 'cyan',
         symptoms: [
-          { id: 'eye_1', label: 'eye redness / injection', checked: false, note: '' },
-          { id: 'eye_2', label: 'eye pain / ache', checked: false, note: '' },
-          { id: 'eye_3', label: 'eye discharge / tearing', checked: false, note: '' },
-          { id: 'eye_4', label: 'blurred / altered vision', checked: false, note: '' },
-          { id: 'eye_5', label: 'photophobia', checked: false, note: '' },
-          { id: 'eye_6', label: 'foreign body sensation', checked: false, note: '' },
-          { id: 'eye_7', label: 'itchiness', checked: false, note: '' }
+          { label: 'eye redness / injection', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'eye pain / ache', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'eye discharge / tearing', placeholder: '選填 (例: 3 days, which side, colour)' },
+          { label: 'blurred / altered vision', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'photophobia', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'foreign body sensation', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'itchiness', placeholder: '選填 (例: 3 days, which side)' },
         ]
       },
       {
         id: 'skin',
         name: 'Skin Problem',
         fullName: 'Skin & Dermatological Symptoms',
+        theme: 'fuchsia',
         symptoms: [
-          { id: 'skin_1', label: 'rash / lesion', checked: false, note: '' },
-          { id: 'skin_2', label: 'pruritus / itchiness', checked: false, note: '' },
-          { id: 'skin_3', label: 'erythema / redness', checked: false, note: '' },
-          { id: 'skin_4', label: 'local pain / tenderness', checked: false, note: '' },
-          { id: 'skin_5', label: 'swelling / edema', checked: false, note: '' },
-          { id: 'skin_6', label: 'vesicles / bullae / pustules', checked: false, note: '' },
-          { id: 'skin_7', label: 'scaling / peeling', checked: false, note: '' },
-          { id: 'skin_8', label: 'discharge / weeping / oozing', checked: false, note: '' },
-          { id: 'skin_9', label: 'fever', checked: false, note: '' }
+          { label: 'rash / lesion', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'pruritus / itchiness', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'erythema / redness', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'local pain / tenderness', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'swelling / edema', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'vesicles / bullae / pustules', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'scaling / peeling', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'discharge / weeping / oozing', placeholder: '選填 (例: 3 days, colour)' },
+          { label: 'fever', placeholder: '選填 (例: 3 days, max temp)' },
         ]
       },
       {
-        id: 'headache',
-        name: 'Headache',
+        id: 'neuro',
+        name: 'Headache / Neuro',
         fullName: 'Headache & Neurological Symptoms',
+        theme: 'rose',
         symptoms: [
-          { id: 'headache_1', label: 'headache', checked: false, note: '' },
-          { id: 'headache_2', label: 'photophobia / phonophobia', checked: false, note: '' },
-          { id: 'headache_3', label: 'nausea / vomiting', checked: false, note: '' },
-          { id: 'headache_4', label: 'visual aura', checked: false, note: '' },
-          { id: 'headache_5', label: 'neck stiffness / meningism', checked: false, note: '' },
-          { id: 'headache_6', label: 'focal neurological deficit', checked: false, note: '' },
-          { id: 'headache_7', label: 'fever', checked: false, note: '' }
+          { label: 'headache', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'photophobia', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'nausea / vomiting', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'visual loss', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'visual aura', placeholder: '選填 (例: 3 days, character)' },
+          { label: 'tinnitus', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'hearing loss', placeholder: '選填 (例: 3 days, which side)' },
+          { label: 'neck stiffness / meningism', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'focal neurological deficit', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'dizziness', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'vertigo', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'unsteady gait', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'weakness', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'numbness / paresthesia', placeholder: '選填 (例: 3 days, location)' },
+          { label: 'fever', placeholder: '選填 (例: 3 days, max temp)' },
         ]
       }
     ];
 
-    const TAB_THEMES = {
-      urti: {
-        active: 'border-sky-500 text-sky-300 bg-sky-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-sky-500/30 text-sky-300 border-sky-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-sky-400'
-      },
-      abdo_pain: {
-        active: 'border-amber-500 text-amber-300 bg-amber-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-amber-500/30 text-amber-300 border-amber-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-amber-400'
-      },
-      neck_back: {
-        active: 'border-indigo-500 text-indigo-300 bg-indigo-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-indigo-500/30 text-indigo-300 border-indigo-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-indigo-400'
-      },
-      msk_pain: {
-        active: 'border-emerald-500 text-emerald-300 bg-emerald-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-emerald-500/30 text-emerald-300 border-emerald-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-emerald-400'
-      },
-      uti: {
-        active: 'border-purple-500 text-purple-300 bg-purple-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-purple-500/30 text-purple-300 border-purple-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-purple-400'
-      },
-      eye: {
-        active: 'border-cyan-500 text-cyan-300 bg-cyan-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-cyan-500/30 text-cyan-300 border-cyan-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-cyan-400'
-      },
-      skin: {
-        active: 'border-fuchsia-500 text-fuchsia-300 bg-fuchsia-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-fuchsia-500/30 text-fuchsia-300 border-fuchsia-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-fuchsia-400'
-      },
-      headache: {
-        active: 'border-rose-500 text-rose-300 bg-rose-950/80 shadow-sm',
-        inactive: 'border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80',
-        badgeActive: 'bg-rose-500/30 text-rose-300 border-rose-400/40',
-        badgeInactive: 'bg-slate-800 text-slate-400 border-slate-700',
-        dot: 'bg-rose-400'
-      }
+    // Special rules constants
+    const SPECIAL_NO_PLUS_VE_OR_NEG = new Set([
+      'chest clear on auscultation',
+      'chaperone by'
+    ]);
+
+    const URTI_BOTTOM_FIXED_ORDER = [
+      'throat congestion',
+      'tonsils enlargement',
+      'chest clear on auscultation',
+      'chaperone by'
+    ];
+
+    const ABDOMEN_BOTTOM_FIXED_ORDER = [
+      'abdomen soft, non-tender',
+      'guarding / rebound tenderness',
+      'mass',
+      'bowel sounds present & normal',
+      'chaperone by'
+    ];
+
+    // Helper to build fresh default symptoms state for a tab
+    const buildSymptomsForTab = (tabConfig) => {
+      return tabConfig.symptoms.map((item, idx) => ({
+        id: `${tabConfig.id}_default_${idx}`,
+        label: item.label,
+        placeholder: item.placeholder || DEFAULT_PLACEHOLDER,
+        checked: false,
+        note: '',
+        isCustom: false,
+      }));
     };
 
+    // Build initial dictionary of all tabs' symptoms & additional notes
+    const createInitialTabState = () => {
+      const state = {};
+      INITIAL_TABS_CONFIG.forEach((tab) => {
+        state[tab.id] = {
+          symptoms: buildSymptomsForTab(tab),
+          additionalNotes: '',
+        };
+      });
+      return state;
+    };
+
+    // =========================================================================
+    // MAIN APPLICATION COMPONENT
+    // =========================================================================
     function App() {
-      const [diagnoses, setDiagnoses] = React.useState(INITIAL_DIAGNOSES);
-      const [activeTabId, setActiveTabId] = React.useState('urti');
-      const [searchQuery, setSearchQuery] = React.useState('');
-      const [showNegatives, setShowNegatives] = React.useState(true);
-      const [includeTitle, setIncludeTitle] = React.useState(false);
-      const [copied, setCopied] = React.useState(false);
-      const [newSymptomText, setNewSymptomText] = React.useState('');
-      const [additionalNotes, setAdditionalNotes] = React.useState('');
+      const [activeTabId, setActiveTabId] = useState(INITIAL_TABS_CONFIG[0].id);
+      const [tabData, setTabData] = useState(createInitialTabState);
+      const [searchQuery, setSearchQuery] = useState('');
+      const [customSymptomInput, setCustomSymptomInput] = useState('');
+      const [showNegatives, setShowNegatives] = useState(true);
+      const [includeTitle, setIncludeTitle] = useState(false);
+      const [copied, setCopied] = useState(false);
 
-      const activeTab = React.useMemo(() => {
-        return diagnoses.find(d => d.id === activeTabId) || diagnoses[0];
-      }, [diagnoses, activeTabId]);
+      const copyTimeoutRef = useRef(null);
 
-      const currentTheme = TAB_THEMES[activeTabId] || TAB_THEMES.urti;
+      useEffect(() => {
+        return () => {
+          if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+        };
+      }, []);
 
+      const activeTabConfig = useMemo(
+        () => INITIAL_TABS_CONFIG.find((t) => t.id === activeTabId) || INITIAL_TABS_CONFIG[0],
+        [activeTabId]
+      );
+
+      const currentTheme = THEME_STYLES[activeTabConfig.theme];
+      const currentSymptoms = tabData[activeTabId].symptoms;
+      const currentAdditionalNotes = tabData[activeTabId].additionalNotes;
+
+      // Clear search filter when switching diagnosis tabs for immediate clinical clarity
+      const handleSelectTab = (tabId) => {
+        setActiveTabId(tabId);
+        setSearchQuery('');
+      };
+
+      // Toggle individual symptom checkbox
       const handleToggleSymptom = (symptomId) => {
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: diag.symptoms.map(symptom =>
-                symptom.id === symptomId
-                  ? { ...symptom, checked: !symptom.checked }
-                  : symptom
-              )
-            };
-          })
-        );
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.map((s) =>
+              s.id === symptomId ? { ...s, checked: !s.checked } : s
+            ),
+          },
+        }));
       };
 
-      const handleNoteChange = (symptomId, noteText) => {
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: diag.symptoms.map(symptom => {
-                if (symptom.id === symptomId) {
-                  const isNowChecked = noteText.trim() !== '' ? true : symptom.checked;
-                  return { ...symptom, note: noteText, checked: isNowChecked };
+      // Update free-text note; auto-check when typing any non-empty text
+      const handleNoteChange = (symptomId, value) => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.map((s) => {
+              if (s.id !== symptomId) return s;
+              const shouldAutoCheck = value.trim().length > 0 ? true : s.checked;
+              return {
+                ...s,
+                note: value,
+                checked: shouldAutoCheck,
+              };
+            }),
+          },
+        }));
+      };
+
+      // Quick-fill duration buttons ('1 day', '3 days') with clean comma/spacing handling
+      const handleQuickFill = (symptomId, durationText) => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.map((s) => {
+              if (s.id !== symptomId) return s;
+              const existing = s.note.trim();
+              let nextNote = durationText;
+              if (existing.length > 0) {
+                // Replace existing 1 day / 3 days if user clicks the other duration button, or append cleanly
+                if (/^(1 day|3 days)$/i.test(existing)) {
+                  nextNote = durationText;
+                } else if (existing.endsWith(',')) {
+                  nextNote = `${existing} ${durationText}`;
+                } else {
+                  nextNote = `${existing}, ${durationText}`;
                 }
-                return symptom;
-              })
-            };
-          })
-        );
+              }
+              return {
+                ...s,
+                note: nextNote,
+                checked: true,
+              };
+            }),
+          },
+        }));
       };
 
-      const handleAddQuickText = (symptomId, text) => {
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: diag.symptoms.map(symptom => {
-                if (symptom.id === symptomId) {
-                  const currentNote = symptom.note.trim();
-                  const updatedNote = currentNote ? `${currentNote}, ${text}` : text;
-                  return { ...symptom, note: updatedNote, checked: true };
-                }
-                return symptom;
-              })
-            };
-          })
-        );
+      // Quick-fill chaperone name buttons ('Wah', 'Janice', 'Karen', 'Joee')
+      const handleChaperoneQuickFill = (symptomId, chaperoneName) => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.map((s) =>
+              s.id === symptomId
+                ? { ...s, note: chaperoneName, checked: true }
+                : s
+            ),
+          },
+        }));
       };
 
+      // Toolbar: Select All checkboxes in current tab
+      const handleSelectAll = () => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.map((s) => ({
+              ...s,
+              checked: true,
+            })),
+          },
+        }));
+      };
+
+      // Toolbar: Clear All checkboxes & notes in current tab (keeps custom symptoms)
+      const handleClearAll = () => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.map((s) => ({
+              ...s,
+              checked: false,
+              note: '',
+            })),
+            additionalNotes: '',
+          },
+        }));
+      };
+
+      // Toolbar: Reset current tab to exact initial defaults (removes custom symptoms & clears notes)
+      const handleResetTab = () => {
+        const config = INITIAL_TABS_CONFIG.find((t) => t.id === activeTabId);
+        if (!config) return;
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            symptoms: buildSymptomsForTab(config),
+            additionalNotes: '',
+          },
+        }));
+        setSearchQuery('');
+        setCustomSymptomInput('');
+      };
+
+      // Add Custom Symptom to current tab
       const handleAddCustomSymptom = (e) => {
         e.preventDefault();
-        if (!newSymptomText.trim()) return;
+        const trimmed = customSymptomInput.trim();
+        if (!trimmed) return;
 
         const newSymptom = {
-          id: `custom_${Date.now()}`,
-          label: newSymptomText.trim(),
-          checked: true,
+          id: `${activeTabId}_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          label: trimmed,
+          placeholder: DEFAULT_PLACEHOLDER,
+          checked: true, // Auto-check newly added custom symptom for fast workflow
           note: '',
-          isCustom: true
+          isCustom: true,
         };
 
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: [...diag.symptoms, newSymptom]
-            };
-          })
-        );
-
-        setNewSymptomText('');
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: [...prev[activeTabId].symptoms, newSymptom],
+          },
+        }));
+        setCustomSymptomInput('');
       };
 
-      const handleDeleteSymptom = (symptomId) => {
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: diag.symptoms.filter(s => s.id !== symptomId)
-            };
-          })
-        );
+      // Delete Custom Symptom
+      const handleDeleteCustomSymptom = (symptomId) => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            symptoms: prev[activeTabId].symptoms.filter((s) => s.id !== symptomId),
+          },
+        }));
       };
 
-      const handleSelectAll = (checkedState) => {
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: diag.symptoms.map(s => ({ ...s, checked: checkedState }))
-            };
-          })
-        );
+      // Update bottom additional notes for current tab
+      const handleAdditionalNotesChange = (val) => {
+        setTabData((prev) => ({
+          ...prev,
+          [activeTabId]: {
+            ...prev[activeTabId],
+            additionalNotes: val,
+          },
+        }));
       };
 
-      const handleResetCurrentTab = () => {
-        const originalTab = INITIAL_DIAGNOSES.find(d => d.id === activeTabId);
-        if (!originalTab) return;
-
-        setDiagnoses(prev =>
-          prev.map(diag => {
-            if (diag.id !== activeTabId) return diag;
-            return {
-              ...diag,
-              symptoms: originalTab.symptoms.map(s => ({ ...s }))
-            };
-          })
+      // Filtered symptoms for middle checklist display
+      const filteredSymptoms = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return currentSymptoms;
+        return currentSymptoms.filter(
+          (s) =>
+            s.label.toLowerCase().includes(q) ||
+            s.note.toLowerCase().includes(q)
         );
-        setAdditionalNotes('');
-      };
+      }, [currentSymptoms, searchQuery]);
 
-      const filteredSymptoms = React.useMemo(() => {
-        if (!searchQuery.trim()) return activeTab.symptoms;
-        const q = searchQuery.toLowerCase();
-        return activeTab.symptoms.filter(s => s.label.toLowerCase().includes(q));
-      }, [activeTab.symptoms, searchQuery]);
+      // =======================================================================
+      // CLINICAL SUMMARY GENERATION LOGIC
+      // =======================================================================
+      const formattedOutputLines = useMemo(() => {
+        // Helper to format a single symptom item into { text, type: 'positive' | 'negative' } or null
+        const formatSymptomItem = (item) => {
+          const trimmedNote = item.note.trim();
+          const isSpecial = !item.isCustom && SPECIAL_NO_PLUS_VE_OR_NEG.has(item.label);
 
-      const generatedSummaryLines = React.useMemo(() => {
+          if (isSpecial) {
+            if (!item.checked) return null; // Never output when unchecked
+            const text = trimmedNote ? `${item.label} ${trimmedNote}` : item.label;
+            return { text, type: 'positive' };
+          }
+
+          if (item.checked) {
+            const text = trimmedNote ? `${item.label} ${trimmedNote}` : `${item.label} +ve`;
+            return { text, type: 'positive' };
+          } else {
+            if (!showNegatives) return null;
+            return { text: `${item.label} -ve`, type: 'negative' };
+          }
+        };
+
+        let orderedSymptomEntries = [];
+
+        if (activeTabId === 'urti') {
+          const fixedSet = new Set(URTI_BOTTOM_FIXED_ORDER);
+          const normalSymptoms = currentSymptoms.filter(
+            (s) => s.isCustom || !fixedSet.has(s.label)
+          );
+          const positiveNormals = normalSymptoms.filter((s) => s.checked);
+          const negativeNormals = normalSymptoms.filter((s) => !s.checked);
+
+          // Fixed bottom items in exact specified order
+          const fixedItems = URTI_BOTTOM_FIXED_ORDER
+            .map((label) => currentSymptoms.find((s) => !s.isCustom && s.label === label))
+            .filter(Boolean);
+
+          orderedSymptomEntries = [
+            ...positiveNormals,
+            ...negativeNormals,
+            ...fixedItems,
+          ];
+        } else if (activeTabId === 'abdomen') {
+          const fixedSet = new Set(ABDOMEN_BOTTOM_FIXED_ORDER);
+          const normalSymptoms = currentSymptoms.filter(
+            (s) => s.isCustom || !fixedSet.has(s.label)
+          );
+          const positiveNormals = normalSymptoms.filter((s) => s.checked);
+          const negativeNormals = normalSymptoms.filter((s) => !s.checked);
+
+          // Fixed bottom items in exact specified order
+          const fixedItems = ABDOMEN_BOTTOM_FIXED_ORDER
+            .map((label) => currentSymptoms.find((s) => !s.isCustom && s.label === label))
+            .filter(Boolean);
+
+          orderedSymptomEntries = [
+            ...positiveNormals,
+            ...negativeNormals,
+            ...fixedItems,
+          ];
+        } else {
+          // Standard tabs: All checked (+ve) first, followed by unchecked (-ve)
+          const positives = currentSymptoms.filter((s) => s.checked);
+          const negatives = currentSymptoms.filter((s) => !s.checked);
+          orderedSymptomEntries = [...positives, ...negatives];
+        }
+
         const lines = [];
 
+        // 1. Optional Title Header
         if (includeTitle) {
-          lines.push(`[${activeTab.name} Notes]`);
+          lines.push({
+            text: `[${activeTabConfig.name} Notes]`,
+            type: 'title',
+          });
         }
 
-        const formatItem = (symptom) => {
-          if (symptom.checked) {
-            if (symptom.label === 'chest clear on auscultation') {
-              return symptom.note && symptom.note.trim() ? `${symptom.label} ${symptom.note.trim()}` : symptom.label;
-            }
-            if (symptom.label === 'chaperone by') {
-              return symptom.note && symptom.note.trim() ? `${symptom.label} ${symptom.note.trim()}` : symptom.label;
-            }
-            if (symptom.note && symptom.note.trim() !== '') {
-              return `${symptom.label} ${symptom.note.trim()}`;
-            } else {
-              return `${symptom.label} +ve`;
-            }
-          } else {
-            if (symptom.label === 'chest clear on auscultation' || symptom.label === 'chaperone by') {
-              return null;
-            }
-            if (showNegatives) {
-              return `${symptom.label} -ve`;
-            }
-            return null;
+        // 2. Symptom lines
+        orderedSymptomEntries.forEach((symptom) => {
+          const formatted = formatSymptomItem(symptom);
+          if (formatted) {
+            lines.push(formatted);
           }
-        };
+        });
 
-        if (activeTab.id === 'urti') {
-          const fixedBottomLabels = [
-            'throat congestion',
-            'tonsils enlargement',
-            'chest clear on auscultation',
-            'chaperone by'
-          ];
-
-          const normalSymptoms = activeTab.symptoms.filter(s => !fixedBottomLabels.includes(s.label));
-          const bottomSymptoms = fixedBottomLabels
-            .map(label => activeTab.symptoms.find(s => s.label === label))
-            .filter(Boolean);
-
-          normalSymptoms.filter(s => s.checked).forEach(s => {
-            const res = formatItem(s);
-            if (res) lines.push(res);
-          });
-
-          if (showNegatives) {
-            normalSymptoms.filter(s => !s.checked).forEach(s => {
-              const res = formatItem(s);
-              if (res) lines.push(res);
-            });
+        // 3. Optional Additional Notes at bottom
+        const trimmedAdditional = currentAdditionalNotes.trim();
+        if (trimmedAdditional.length > 0) {
+          if (lines.length > 0) {
+            lines.push({ text: '', type: 'blank' });
           }
-
-          bottomSymptoms.forEach(s => {
-            const res = formatItem(s);
-            if (res) lines.push(res);
+          lines.push({
+            text: `Notes: ${trimmedAdditional}`,
+            type: 'notes',
           });
-
-        } else if (activeTab.id === 'abdo_pain') {
-          const fixedBottomLabels = [
-            'abdomen soft, non-tender',
-            'guarding / rebound tenderness',
-            'mass',
-            'bowel sounds present & normal',
-            'chaperone by'
-          ];
-
-          const normalSymptoms = activeTab.symptoms.filter(s => !fixedBottomLabels.includes(s.label));
-          const bottomSymptoms = fixedBottomLabels
-            .map(label => activeTab.symptoms.find(s => s.label === label))
-            .filter(Boolean);
-
-          normalSymptoms.filter(s => s.checked).forEach(s => {
-            const res = formatItem(s);
-            if (res) lines.push(res);
-          });
-
-          if (showNegatives) {
-            normalSymptoms.filter(s => !s.checked).forEach(s => {
-              const res = formatItem(s);
-              if (res) lines.push(res);
-            });
-          }
-
-          bottomSymptoms.forEach(s => {
-            const res = formatItem(s);
-            if (res) lines.push(res);
-          });
-
-        } else {
-          activeTab.symptoms.filter(s => s.checked).forEach(symptom => {
-            const res = formatItem(symptom);
-            if (res) lines.push(res);
-          });
-
-          if (showNegatives) {
-            activeTab.symptoms.filter(s => !s.checked).forEach(symptom => {
-              const res = formatItem(symptom);
-              if (res) lines.push(res);
-            });
-          }
-        }
-
-        if (additionalNotes.trim()) {
-          lines.push('');
-          lines.push(`Notes: ${additionalNotes.trim()}`);
         }
 
         return lines;
-      }, [activeTab, showNegatives, includeTitle, additionalNotes]);
+      }, [
+        activeTabId,
+        activeTabConfig.name,
+        currentSymptoms,
+        currentAdditionalNotes,
+        showNegatives,
+        includeTitle,
+      ]);
 
-      const fullSummaryText = generatedSummaryLines.join('\n');
+      // Exact plain-text string for clipboard copy
+      const plainTextOutput = useMemo(
+        () => formattedOutputLines.map((l) => l.text).join('\n'),
+        [formattedOutputLines]
+      );
 
-      const handleCopy = () => {
-        const textArea = document.createElement('textarea');
-        textArea.value = fullSummaryText;
-        textArea.style.position = 'fixed';
-        textArea.style.opacity = '0';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
+      // Non-blank line count for live badge
+      const nonBlankLineCount = useMemo(
+        () => formattedOutputLines.filter((l) => l.type !== 'blank').length,
+        [formattedOutputLines]
+      );
+
+      // Clipboard Copy using document.execCommand('copy') for iframe & local file:// reliability
+      const handleCopyOutput = () => {
+        if (!plainTextOutput) return;
+        const textarea = document.createElement('textarea');
+        textarea.value = plainTextOutput;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-9999px';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
 
         try {
           document.execCommand('copy');
           setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
+          if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+          copyTimeoutRef.current = setTimeout(() => {
+            setCopied(false);
+          }, 2000);
         } catch (err) {
-          console.error('Copy failed', err);
+          console.error('Copy failed:', err);
+        } finally {
+          document.body.removeChild(textarea);
         }
-        document.body.removeChild(textArea);
       };
 
+      const checkedCountInCurrentTab = useMemo(
+        () => currentSymptoms.filter((s) => s.checked).length,
+        [currentSymptoms]
+      );
+
       return (
-        <div className="min-h-screen bg-slate-100 p-3 sm:p-5">
-          <div className="max-w-[1600px] mx-auto grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5">
-            
-            {/* 左側：診斷 Tab 垂直導覽選單 (Left Sidebar) */}
-            <aside className="md:col-span-3 lg:col-span-2 space-y-2">
-              <div className="bg-slate-900 p-3 rounded-xl shadow-md border border-slate-800 text-white">
-                <div className="flex items-center justify-between mb-3 px-1">
-                  <span className="text-xs font-bold text-slate-400 tracking-wider uppercase">
-                    診斷項目 (Tabs)
-                  </span>
-                  <span className="text-[10px] text-teal-400 bg-teal-950/80 px-2 py-0.5 rounded border border-teal-800">
-                    GP Notes
-                  </span>
-                </div>
+        <div className="min-h-screen flex flex-col justify-between p-2.5 sm:p-4 md:p-5">
+          {/* 3-Column Responsive Clinical Workspace (No Global Header) */}
+          <main className="w-full max-w-[1600px] mx-auto grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
 
-                <div className="flex flex-col space-y-1.5">
-                  {diagnoses.map(tab => {
-                    const isActive = tab.id === activeTabId;
-                    const checkedCount = tab.symptoms.filter(s => s.checked).length;
-                    const theme = TAB_THEMES[tab.id] || TAB_THEMES.urti;
+            {/* ===============================================================
+                1. LEFT SIDEBAR — DIAGNOSIS TABS (md:col-span-3 lg:col-span-2)
+               =============================================================== */}
+            <aside className="md:col-span-3 lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-2.5 shadow-lg md:sticky md:top-5">
+              <div className="px-2.5 py-1.5 mb-1.5 flex items-center justify-between border-b border-slate-800/90">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Diagnosis Systems
+                </span>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {INITIAL_TABS_CONFIG.length}
+                </span>
+              </div>
 
-                    return (
-                      <button
-                        key={tab.id}
-                        onClick={() => {
-                          setActiveTabId(tab.id);
-                          setSearchQuery('');
-                        }}
-                        className={`flex items-center justify-between px-3 py-2.5 text-xs sm:text-sm font-bold border rounded-lg transition-all cursor-pointer text-left w-full ${
-                          isActive
-                            ? `${theme.active} ring-1 ring-white/10 shadow-sm`
-                            : `${theme.inactive}`
+              <nav className="flex flex-col gap-1" aria-label="Diagnosis Tabs">
+                {INITIAL_TABS_CONFIG.map((tab) => {
+                  const isActive = tab.id === activeTabId;
+                  const tabTheme = THEME_STYLES[tab.theme];
+                  const checkedCount = tabData[tab.id].symptoms.filter((s) => s.checked).length;
+
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleSelectTab(tab.id)}
+                      className={`group w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-left text-sm font-medium transition-all border ${
+                        isActive
+                          ? tabTheme.sidebarActive
+                          : 'border-transparent text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 transition-transform ${tabTheme.dot} ${
+                            isActive ? 'scale-110' : 'opacity-80 group-hover:opacity-100'
+                          }`}
+                        />
+                        <span className="truncate">{tab.name}</span>
+                      </span>
+
+                      <span
+                        className={`text-xs font-mono px-1.5 py-0.5 rounded-md min-w-[1.5rem] text-center transition-colors ${
+                          checkedCount > 0
+                            ? isActive
+                              ? tabTheme.badgeActive
+                              : tabTheme.badgeInactive
+                            : 'bg-slate-800/90 text-slate-500'
                         }`}
                       >
-                        <div className="flex items-center space-x-2 min-w-0 truncate">
-                          <span className={`w-2.5 h-2.5 rounded-full ${theme.dot} shrink-0`} />
-                          <span className="truncate">{tab.name}</span>
-                        </div>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full font-semibold border shrink-0 ml-1.5 ${
-                            isActive ? theme.badgeActive : theme.badgeInactive
-                          }`}
-                        >
-                          {checkedCount}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        {checkedCount}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
             </aside>
 
-            {/* 中間：病徵勾選區塊 (Symptoms Checklist) */}
-            <section className="md:col-span-9 lg:col-span-6 flex flex-col space-y-4">
-              
-              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+            {/* ===============================================================
+                2. MIDDLE PANEL — SYMPTOMS CHECKLIST (md:col-span-9 lg:col-span-6)
+               =============================================================== */}
+            <section className="md:col-span-9 lg:col-span-6 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+              {/* Top Toolbar */}
+              <div className="p-3.5 sm:p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center space-x-2.5">
-                    <span className={`w-3 h-3 rounded-full ${currentTheme.dot} shrink-0`} />
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <span>{activeTab.fullName}</span>
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">勾選適用項目，填寫日數/顏色/備註：</p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-3 h-3 rounded-full shrink-0 ${currentTheme.headerDot}`} />
+                    <div className="min-w-0">
+                      <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
+                        {activeTabConfig.fullName}
+                      </h1>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        已選 <span className="font-semibold text-slate-700">{checkedCountInCurrentTab}</span> / {currentSymptoms.length} 項病徵
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2">
+                  {/* Quick Actions: 全選, 清空, 重置 */}
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
-                      onClick={() => handleSelectAll(true)}
-                      className="text-xs px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium transition flex items-center gap-1"
+                      type="button"
+                      onClick={handleSelectAll}
+                      className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300 active:scale-[0.99] transition"
+                      title="Select all symptoms in this tab"
                     >
-                      <Icons.CheckSquare />
-                      <span>全選</span>
+                      全選
                     </button>
                     <button
-                      onClick={() => handleSelectAll(false)}
-                      className="text-xs px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium transition flex items-center gap-1"
+                      type="button"
+                      onClick={handleClearAll}
+                      className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300 active:scale-[0.99] transition"
+                      title="Uncheck all and clear notes"
                     >
-                      <Icons.Square />
-                      <span>清空</span>
+                      清空
                     </button>
                     <button
-                      onClick={handleResetCurrentTab}
-                      className="text-xs px-2.5 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 rounded-md font-medium transition flex items-center gap-1"
+                      type="button"
+                      onClick={handleResetTab}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 hover:border-rose-200 active:scale-[0.99] transition"
+                      title="Restore default symptom list and remove custom items"
                     >
-                      <Icons.RotateCcw />
-                      <span>重置</span>
+                      <RotateCcwIcon className="w-3 h-3" />
+                      重置
                     </button>
                   </div>
                 </div>
 
+                {/* Live Search Bar */}
                 <div className="relative">
-                  <div className="absolute left-3 top-2.5">
-                    <Icons.Search />
-                  </div>
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <SearchIcon className="w-4 h-4" />
+                  </span>
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="搜尋病徵 (例如: cough, pain)..."
-                    className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/50 focus:bg-white transition"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={`搜尋 ${activeTabConfig.name} 病徵或備註...`}
+                    className={`w-full pl-9 pr-8 py-1.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition ${currentTheme.inputFocus}`}
                   />
                   {searchQuery && (
                     <button
+                      type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-slate-600"
+                      className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600"
+                      aria-label="Clear search"
                     >
-                      清除
+                      <XIcon className="w-4 h-4" />
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Symptom list items */}
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              {/* Symptoms Checklist Rows */}
+              <div className="divide-y divide-slate-100 p-2 sm:p-2.5">
                 {filteredSymptoms.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400 text-sm">
-                    找不到與「{searchQuery}」相關的病徵
+                  <div className="py-10 text-center text-sm text-slate-400">
+                    找不到符合「{searchQuery}」的病徵
                   </div>
                 ) : (
                   filteredSymptoms.map((symptom) => {
-                    const isChecked = symptom.checked;
+                    const isSpecialNoPlus = !symptom.isCustom && SPECIAL_NO_PLUS_VE_OR_NEG.has(symptom.label);
+                    const isChaperoneRow = symptom.label.trim().toLowerCase() === 'chaperone by';
 
                     return (
                       <div
                         key={symptom.id}
-                        className={`p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition ${
-                          isChecked ? 'bg-teal-50/40 hover:bg-teal-50/70' : 'hover:bg-slate-50'
+                        className={`flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-2.5 py-2 rounded-lg border transition-colors my-0.5 ${
+                          symptom.checked
+                            ? currentTheme.rowCheckedBg
+                            : 'border-transparent hover:bg-slate-50'
                         }`}
                       >
-                        <div className="flex items-center space-x-3 flex-1 min-w-0">
+                        {/* Checkbox + Symptom Label + +ve Badge */}
+                        <label className={`flex items-center gap-2.5 ${isChaperoneRow ? 'sm:w-[34%]' : 'sm:w-[46%]'} shrink-0 cursor-pointer select-none py-0.5`}>
                           <input
                             type="checkbox"
-                            id={symptom.id}
-                            checked={isChecked}
+                            checked={symptom.checked}
                             onChange={() => handleToggleSymptom(symptom.id)}
-                            className="w-4 h-4 text-teal-600 rounded border-slate-300 focus:ring-teal-500 cursor-pointer accent-teal-600"
+                            className={`w-4 h-4 rounded border-slate-300 cursor-pointer shrink-0 ${currentTheme.checkboxAccent}`}
                           />
-                          <label
-                            htmlFor={symptom.id}
-                            className={`text-sm font-medium cursor-pointer select-none truncate ${
-                              isChecked ? 'text-slate-900 font-semibold' : 'text-slate-600'
+                          <span
+                            className={`text-sm leading-snug break-words ${
+                              symptom.checked
+                                ? 'font-semibold text-slate-900'
+                                : 'font-medium text-slate-700'
                             }`}
                           >
                             {symptom.label}
-                          </label>
-                          {isChecked && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-teal-100 text-teal-700 rounded">
-                              +ve
+                          </span>
+
+                          {symptom.checked && (
+                            <span
+                              className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border shrink-0 ${currentTheme.posBadge}`}
+                            >
+                              {isSpecialNoPlus ? '✓' : '+ve'}
                             </span>
                           )}
-                        </div>
+                        </label>
 
-                        <div className="flex items-center space-x-2 sm:w-72">
+                        {/* Free-text Note Input + Quick-fill (1d/3d or Chaperone Names) + Custom Delete */}
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 flex-1 min-w-0">
                           <input
                             type="text"
                             value={symptom.note}
                             onChange={(e) => handleNoteChange(symptom.id, e.target.value)}
-                            placeholder="選填 (例: 3 days, right side)"
-                            className={`w-full px-2.5 py-1 text-xs border rounded-md transition focus:outline-none focus:ring-1 focus:ring-teal-500 ${
-                              isChecked
-                                ? 'bg-white border-teal-200 text-slate-800'
-                                : 'bg-slate-50 border-slate-200 text-slate-500'
-                            }`}
+                            placeholder={
+                              isChaperoneRow && symptom.placeholder === DEFAULT_PLACEHOLDER
+                                ? '選填 (例: Wah, Janice)'
+                                : symptom.placeholder || DEFAULT_PLACEHOLDER
+                            }
+                            className={`flex-1 min-w-[110px] px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-md text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition ${currentTheme.inputFocus}`}
                           />
 
-                          <div className="flex items-center space-x-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleAddQuickText(symptom.id, '1 day')}
-                              className="text-[10px] px-1.5 py-0.5 bg-slate-100 hover:bg-teal-100 text-slate-600 hover:text-teal-800 rounded transition"
-                            >
-                              1d
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddQuickText(symptom.id, '3 days')}
-                              className="text-[10px] px-1.5 py-0.5 bg-slate-100 hover:bg-teal-100 text-slate-600 hover:text-teal-800 rounded transition"
-                            >
-                              3d
-                            </button>
-                          </div>
+                          {isChaperoneRow ? (
+                            <div className="flex flex-wrap items-center gap-1 shrink-0">
+                              {CHAPERONE_NAMES.map((name) => {
+                                const isSelectedName =
+                                  symptom.checked &&
+                                  symptom.note.trim().toLowerCase() === name.toLowerCase();
+                                return (
+                                  <button
+                                    key={name}
+                                    type="button"
+                                    onClick={() => handleChaperoneQuickFill(symptom.id, name)}
+                                    className={`px-2 py-1.5 text-xs font-medium rounded-md border active:scale-95 transition shrink-0 ${
+                                      isSelectedName
+                                        ? 'border-slate-700 bg-slate-800 text-white shadow-sm'
+                                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                                    }`}
+                                    title={`填入 ${name} 並自動勾選`}
+                                  >
+                                    {name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickFill(symptom.id, '1 day')}
+                                className="px-2 py-1.5 text-xs font-mono font-medium rounded-md border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 active:scale-95 transition shrink-0"
+                                title="填入 1 day 並自動勾選"
+                              >
+                                1d
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleQuickFill(symptom.id, '3 days')}
+                                className="px-2 py-1.5 text-xs font-mono font-medium rounded-md border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 active:scale-95 transition shrink-0"
+                                title="填入 3 days 並自動勾選"
+                              >
+                                3d
+                              </button>
+                            </>
+                          )}
 
                           {symptom.isCustom && (
                             <button
-                              onClick={() => handleDeleteSymptom(symptom.id)}
-                              className="text-slate-400 hover:text-rose-500 p-1 rounded transition"
+                              type="button"
+                              onClick={() => handleDeleteCustomSymptom(symptom.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition shrink-0"
+                              title="刪除此自訂病徵"
+                              aria-label={`Delete ${symptom.label}`}
                             >
-                              <Icons.Trash2 />
+                              <TrashIcon className="w-4 h-4" />
                             </button>
                           )}
                         </div>
@@ -743,127 +1044,159 @@
                 )}
               </div>
 
-              <form onSubmit={handleAddCustomSymptom} className="flex gap-2">
+              {/* Bottom Form: Add Custom Symptom (新增自訂病徵) */}
+              <form
+                onSubmit={handleAddCustomSymptom}
+                className="p-3 sm:p-3.5 bg-slate-50 border-t border-slate-200 flex items-center gap-2"
+              >
                 <input
                   type="text"
-                  value={newSymptomText}
-                  onChange={(e) => setNewSymptomText(e.target.value)}
-                  placeholder="新增自訂病徵 (例如: chest discomfort, rash)..."
-                  className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/50"
+                  value={customSymptomInput}
+                  onChange={(e) => setCustomSymptomInput(e.target.value)}
+                  placeholder="新增自訂病徵 (例: epistaxis, lymphadenopathy)..."
+                  className={`flex-1 min-w-0 px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 transition ${currentTheme.inputFocus}`}
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-lg shadow-sm transition flex items-center gap-1 shrink-0"
+                  disabled={!customSymptomInput.trim()}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium rounded-lg shadow-sm transition shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${currentTheme.addBtn}`}
                 >
-                  <Icons.Plus />
-                  <span>新增</span>
+                  <PlusIcon className="w-4 h-4" />
+                  <span>新增自訂病徵</span>
                 </button>
               </form>
-
             </section>
 
-            {/* 右側：即時輸出病歷總結 (Output Summary) */}
-            <section className="md:col-span-12 lg:col-span-4 flex flex-col space-y-4">
-              
-              <div className="bg-slate-900 text-slate-100 rounded-xl shadow-md border border-slate-800 flex flex-col h-full sticky top-5">
-                
-                <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Icons.FileText />
-                    <h2 className="text-sm font-bold tracking-wide text-white">病歷摘要總結 (Output)</h2>
-                  </div>
-                  <span className="text-[11px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                    {generatedSummaryLines.length} 行紀錄
-                  </span>
+            {/* ===============================================================
+                3. RIGHT PANEL — LIVE SUMMARY OUTPUT (md:col-span-12 lg:col-span-4)
+               =============================================================== */}
+            <aside className="md:col-span-12 lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl shadow-xl lg:sticky lg:top-5 overflow-hidden flex flex-col">
+              {/* Terminal Header + Line Count Badge */}
+              <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-950/50">
+                <div className="flex items-center gap-2 text-slate-200 font-semibold text-sm">
+                  <TerminalIcon className="w-4 h-4 text-teal-400" />
+                  <span>Clinical Summary</span>
                 </div>
+                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                  {nonBlankLineCount} {nonBlankLineCount === 1 ? 'line' : 'lines'}
+                </span>
+              </div>
 
-                <div className="px-4 py-2 bg-slate-950/60 border-b border-slate-800 flex flex-wrap gap-4 text-xs text-slate-300">
-                  <label className="flex items-center space-x-1.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={showNegatives}
-                      onChange={(e) => setShowNegatives(e.target.checked)}
-                      className="rounded bg-slate-800 border-slate-700 text-teal-500 focus:ring-teal-500 h-3.5 w-3.5 accent-teal-500"
-                    />
-                    <span>包含未勾選項目 (-ve)</span>
-                  </label>
+              {/* Format Toggle Checkboxes */}
+              <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none hover:text-white transition">
+                  <input
+                    type="checkbox"
+                    checked={showNegatives}
+                    onChange={(e) => setShowNegatives(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 accent-teal-500 cursor-pointer"
+                  />
+                  <span>包含未勾選項目 (-ve)</span>
+                </label>
 
-                  <label className="flex items-center space-x-1.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeTitle}
-                      onChange={(e) => setIncludeTitle(e.target.checked)}
-                      className="rounded bg-slate-800 border-slate-700 text-teal-500 focus:ring-teal-500 h-3.5 w-3.5 accent-teal-500"
-                    />
-                    <span>包含標題檔頭</span>
-                  </label>
-                </div>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none hover:text-white transition">
+                  <input
+                    type="checkbox"
+                    checked={includeTitle}
+                    onChange={(e) => setIncludeTitle(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 accent-teal-500 cursor-pointer"
+                  />
+                  <span>包含標題檔頭</span>
+                </label>
+              </div>
 
-                <div className="p-4 flex-1 bg-slate-950/40 min-h-[300px] max-h-[550px] overflow-y-auto font-mono text-sm leading-relaxed text-teal-300/90 whitespace-pre-wrap select-all">
-                  {generatedSummaryLines.length === 0 ? (
-                    <span className="text-slate-600 italic">尚未選取任何病徵...</span>
-                  ) : (
-                    generatedSummaryLines.map((line, idx) => (
-                      <div key={idx} className="hover:bg-slate-800/40 px-1 py-0.5 rounded">
-                        {line.endsWith('-ve') ? (
-                          <span className="text-slate-400">{line}</span>
-                        ) : (
-                          <span className="text-teal-300 font-medium">{line}</span>
-                        )}
+              {/* Monospace Live Output Preview (select-all) */}
+              <div className="p-4 bg-slate-950/70 min-h-[260px] max-h-[52vh] overflow-y-auto font-mono text-[13px] leading-relaxed select-all">
+                {formattedOutputLines.length === 0 ? (
+                  <p className="text-slate-500 italic select-none">
+                    尚未勾選任何病徵（可勾選病徵或開啟「包含未勾選項目 (-ve)」）
+                  </p>
+                ) : (
+                  formattedOutputLines.map((line, idx) => {
+                    if (line.type === 'blank') {
+                      return <div key={idx} className="h-4" />;
+                    }
+                    if (line.type === 'title') {
+                      return (
+                        <div key={idx} className="text-slate-200 font-semibold mb-1">
+                          {line.text}
+                        </div>
+                      );
+                    }
+                    if (line.type === 'positive') {
+                      return (
+                        <div key={idx} className="text-teal-300 break-words">
+                          {line.text}
+                        </div>
+                      );
+                    }
+                    if (line.type === 'notes') {
+                      return (
+                        <div key={idx} className="text-amber-300 break-words whitespace-pre-wrap">
+                          {line.text}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={idx} className="text-slate-400 break-words">
+                        {line.text}
                       </div>
-                    ))
-                  )}
-                </div>
+                    );
+                  })
+                )}
+              </div>
 
-                <div className="p-3 bg-slate-900 border-t border-slate-800">
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    診斷／處方／額外備註 (Optional):
+              {/* Bottom Additional Clinical Notes & Copy Button */}
+              <div className="p-3.5 border-t border-slate-800 bg-slate-900 space-y-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1.5">
+                    診斷／處方／額外備註 (自動加上 Notes: 前綴)
                   </label>
                   <input
                     type="text"
-                    value={additionalNotes}
-                    onChange={(e) => setAdditionalNotes(e.target.value)}
-                    placeholder="例如: Imp: Mild viral URTI, Plan: Symptomatic rx..."
-                    className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500"
+                    value={currentAdditionalNotes}
+                    onChange={(e) => handleAdditionalNotesChange(e.target.value)}
+                    placeholder="例: Imp: Viral URTI. Plan: Panadol PRN, rest, hydration"
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-950/90 border border-slate-700/80 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500/40 transition"
                   />
                 </div>
 
-                <div className="p-4 bg-slate-900 border-t border-slate-800 flex items-center justify-between">
-                  <span className="text-xs text-slate-400">
-                    {copied ? (
-                      <span className="text-emerald-400 flex items-center gap-1 font-medium">
-                        <Icons.CheckCircle2 /> 已成功複製到剪貼簿！
-                      </span>
-                    ) : (
-                      '可直接點擊按鈕或手動複製'
-                    )}
-                  </span>
-
-                  <button
-                    onClick={handleCopy}
-                    disabled={generatedSummaryLines.length === 0}
-                    className={`px-5 py-2.5 rounded-lg text-sm font-semibold flex items-center space-x-2 shadow-sm transition cursor-pointer ${
-                      copied
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold'
-                    } disabled:opacity-40 disabled:cursor-not-allowed`}
-                  >
-                    {copied ? <Icons.Check /> : <Icons.Copy />}
-                    <span>{copied ? '已複製' : '複製摘要'}</span>
-                  </button>
-                </div>
-
+                <button
+                  type="button"
+                  onClick={handleCopyOutput}
+                  disabled={formattedOutputLines.length === 0}
+                  className={`w-full py-2.5 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed ${
+                    copied
+                      ? 'bg-emerald-500 text-white shadow-emerald-500/20'
+                      : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
+                  }`}
+                >
+                  {copied ? (
+                    <>
+                      <CheckIcon className="w-4 h-4" />
+                      <span>已複製</span>
+                    </>
+                  ) : (
+                    <>
+                      <CopyIcon className="w-4 h-4" />
+                      <span>複製摘要</span>
+                    </>
+                  )}
+                </button>
               </div>
+            </aside>
 
-            </section>
+          </main>
 
-          </div>
+          {/* Bottom Copyright Footer */}
+          <footer className="max-w-[1600px] mx-auto mt-6 pb-2 text-center text-xs text-slate-400 select-none">
+            GP Case Notes  Generator © 2026 Dr. Scott Tang. All Rights Reserved.
+          </footer>
         </div>
       );
     }
 
-    const rootElement = document.getElementById('root');
-    const root = ReactDOM.createRoot(rootElement);
+    const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<App />);
   </script>
 </body>
