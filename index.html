@@ -256,7 +256,7 @@
           { label: 'diarrhea', placeholder: '選填 (例: 3 days, frequency)' },
           { label: 'constipation', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'fever', placeholder: '選填 (例: 3 days, max temp)' },
-          { label: 'anorexia / loss of appetite', placeholder: '選填 (例: 3 days, severity)' },
+          { label: 'myalgia', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'acid reflux', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'belching', placeholder: '選填 (例: 3 days, frequency)' },
           { label: 'flatus', placeholder: '選填 (例: 3 days, frequency)' },
@@ -282,6 +282,10 @@
           { label: 'stiffness / restricted ROM', placeholder: '選填 (例: 3 days, severity)' },
           { label: 'history of trauma / heavy lifting', placeholder: '選填 (例: 3 days, mechanism)' },
           { label: 'red flags (fever/bowel/bladder dysfunction)', placeholder: '選填 (例: 3 days, details)' },
+          { label: 'Weakness', placeholder: '選填 (例: power 5/5, location)' },
+          { label: 'Abnormal reflexes', placeholder: '選填 (例: symmetrical)' },
+          { label: 'abnormal sensation', placeholder: '選填 (例: light touch)' },
+          { label: 'neurological deficit', placeholder: '選填 (例: details)' },
         ]
       },
       {
@@ -398,17 +402,29 @@
       'chaperone by'
     ];
 
-    // Helper to build fresh default symptoms state for a tab
-    const buildSymptomsForTab = (tabConfig) => {
-      return tabConfig.symptoms.map((item, idx) => ({
-        id: `${tabConfig.id}_default_${idx}`,
-        label: item.label,
-        placeholder: item.placeholder || DEFAULT_PLACEHOLDER,
+    const NECK_BACK_BOTTOM_FIXED_ORDER = [
+      'Weakness',
+      'Abnormal reflexes',
+      'abnormal sensation',
+      'neurological deficit'
+    ];
+
+    const NECK_BACK_UNCHECKED_TEXT = {
+      'Abnormal reflexes': 'Reflexes normal',
+      'abnormal sensation': 'sensation normal, no numbness',
+      'neurological deficit': 'No neurological deficit',
+    };
+
+    // Helper to build the initial symptom objects for a given tab config
+    const buildSymptomsForTab = (tab) =>
+      tab.symptoms.map((sym, idx) => ({
+        id: `${tab.id}_${idx}`,
+        label: sym.label,
+        placeholder: sym.placeholder || DEFAULT_PLACEHOLDER,
         checked: false,
         note: '',
         isCustom: false,
       }));
-    };
 
     // Build initial dictionary of all tabs' symptoms & additional notes
     const createInitialTabState = () => {
@@ -432,13 +448,16 @@
       const [customSymptomInput, setCustomSymptomInput] = useState('');
       const [showNegatives, setShowNegatives] = useState(true);
       const [includeTitle, setIncludeTitle] = useState(false);
-      const [copied, setCopied] = useState(false);
+      const [copiedHistory, setCopiedHistory] = useState(false);
+      const [copiedPE, setCopiedPE] = useState(false);
 
-      const copyTimeoutRef = useRef(null);
+      const historyCopyTimeoutRef = useRef(null);
+      const peCopyTimeoutRef = useRef(null);
 
       useEffect(() => {
         return () => {
-          if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+          if (historyCopyTimeoutRef.current) clearTimeout(historyCopyTimeoutRef.current);
+          if (peCopyTimeoutRef.current) clearTimeout(peCopyTimeoutRef.current);
         };
       }, []);
 
@@ -638,9 +657,9 @@
       }, [currentSymptoms, searchQuery]);
 
       // =======================================================================
-      // CLINICAL SUMMARY GENERATION LOGIC
+      // CLINICAL SUMMARY GENERATION LOGIC (SPLIT: HISTORY & PHYSICAL EXAM)
       // =======================================================================
-      const formattedOutputLines = useMemo(() => {
+      const { historyLines, peLines } = useMemo(() => {
         // Helper to format a single symptom item into { text, type: 'positive' | 'negative' } or null
         const formatSymptomItem = (item) => {
           const trimmedNote = item.note.trim();
@@ -659,86 +678,95 @@
             return { text, type: 'positive' };
           } else {
             if (!showNegatives) return null;
-            return { text: `${item.label} -ve`, type: 'negative' };
+            const customUnchecked = !item.isCustom && NECK_BACK_UNCHECKED_TEXT[item.label];
+            return {
+              text: customUnchecked ? customUnchecked : `${item.label} -ve`,
+              type: 'negative',
+            };
           }
         };
 
-        let orderedSymptomEntries = [];
+        let historyItems = [];
+        let peItems = [];
 
         if (activeTabId === 'urti') {
           const fixedSet = new Set(URTI_BOTTOM_FIXED_ORDER);
-          const normalSymptoms = currentSymptoms.filter(
+          historyItems = currentSymptoms.filter(
             (s) => s.isCustom || !fixedSet.has(s.label)
           );
-          const positiveNormals = normalSymptoms.filter((s) => s.checked);
-          const negativeNormals = normalSymptoms.filter((s) => !s.checked);
-
-          // Fixed bottom items in exact specified order
-          const fixedItems = URTI_BOTTOM_FIXED_ORDER
+          peItems = URTI_BOTTOM_FIXED_ORDER
             .map((label) => currentSymptoms.find((s) => !s.isCustom && s.label === label))
             .filter(Boolean);
-
-          orderedSymptomEntries = [
-            ...positiveNormals,
-            ...negativeNormals,
-            ...fixedItems,
-          ];
         } else if (activeTabId === 'abdomen') {
           const fixedSet = new Set(ABDOMEN_BOTTOM_FIXED_ORDER);
-          const normalSymptoms = currentSymptoms.filter(
+          historyItems = currentSymptoms.filter(
             (s) => s.isCustom || !fixedSet.has(s.label)
           );
-          const positiveNormals = normalSymptoms.filter((s) => s.checked);
-          const negativeNormals = normalSymptoms.filter((s) => !s.checked);
-
-          // Fixed bottom items in exact specified order
-          const fixedItems = ABDOMEN_BOTTOM_FIXED_ORDER
+          peItems = ABDOMEN_BOTTOM_FIXED_ORDER
             .map((label) => currentSymptoms.find((s) => !s.isCustom && s.label === label))
             .filter(Boolean);
-
-          orderedSymptomEntries = [
-            ...positiveNormals,
-            ...negativeNormals,
-            ...fixedItems,
-          ];
+        } else if (activeTabId === 'neck_back') {
+          const fixedSet = new Set(NECK_BACK_BOTTOM_FIXED_ORDER);
+          historyItems = currentSymptoms.filter(
+            (s) => s.isCustom || !fixedSet.has(s.label)
+          );
+          peItems = NECK_BACK_BOTTOM_FIXED_ORDER
+            .map((label) => currentSymptoms.find((s) => !s.isCustom && s.label === label))
+            .filter(Boolean);
         } else {
-          // Standard tabs: All checked (+ve) first, followed by unchecked (-ve)
-          const positives = currentSymptoms.filter((s) => s.checked);
-          const negatives = currentSymptoms.filter((s) => !s.checked);
-          orderedSymptomEntries = [...positives, ...negatives];
+          historyItems = currentSymptoms;
+          peItems = [];
         }
 
-        const lines = [];
-
-        // 1. Optional Title Header
+        // Build History Lines (+ve first, blank line separator, then -ve)
+        const hLines = [];
         if (includeTitle) {
-          lines.push({
-            text: `[${activeTabConfig.name} Notes]`,
+          hLines.push({
+            text: `[${activeTabConfig.name} History]`,
             type: 'title',
           });
         }
 
-        // 2. Symptom lines
-        orderedSymptomEntries.forEach((symptom) => {
-          const formatted = formatSymptomItem(symptom);
-          if (formatted) {
-            lines.push(formatted);
-          }
-        });
+        const posHistoryLines = historyItems
+          .filter((s) => s.checked)
+          .map(formatSymptomItem)
+          .filter(Boolean);
 
-        // 3. Optional Additional Notes at bottom
+        const negHistoryLines = historyItems
+          .filter((s) => !s.checked)
+          .map(formatSymptomItem)
+          .filter(Boolean);
+
+        hLines.push(...posHistoryLines);
+        if (posHistoryLines.length > 0 && negHistoryLines.length > 0) {
+          hLines.push({ text: '', type: 'blank' });
+        }
+        hLines.push(...negHistoryLines);
+
+        // Optional Additional Notes at bottom of History section
         const trimmedAdditional = currentAdditionalNotes.trim();
         if (trimmedAdditional.length > 0) {
-          if (lines.length > 0) {
-            lines.push({ text: '', type: 'blank' });
+          if (hLines.length > 0) {
+            hLines.push({ text: '', type: 'blank' });
           }
-          lines.push({
+          hLines.push({
             text: `Notes: ${trimmedAdditional}`,
             type: 'notes',
           });
         }
 
-        return lines;
+        // Build Physical Exam Lines
+        const pLines = [];
+        const formattedPeItems = peItems.map(formatSymptomItem).filter(Boolean);
+        if (includeTitle && formattedPeItems.length > 0) {
+          pLines.push({
+            text: `[${activeTabConfig.name} Physical Exam]`,
+            type: 'title',
+          });
+        }
+        pLines.push(...formattedPeItems);
+
+        return { historyLines: hLines, peLines: pLines };
       }, [
         activeTabId,
         activeTabConfig.name,
@@ -748,23 +776,33 @@
         includeTitle,
       ]);
 
-      // Exact plain-text string for clipboard copy
-      const plainTextOutput = useMemo(
-        () => formattedOutputLines.map((l) => l.text).join('\n'),
-        [formattedOutputLines]
+      const plainHistoryOutput = useMemo(
+        () => historyLines.map((l) => l.text).join('\n'),
+        [historyLines]
       );
 
-      // Non-blank line count for live badge
-      const nonBlankLineCount = useMemo(
-        () => formattedOutputLines.filter((l) => l.type !== 'blank').length,
-        [formattedOutputLines]
+      const plainPeOutput = useMemo(
+        () => peLines.map((l) => l.text).join('\n'),
+        [peLines]
       );
+
+      const historyLineCount = useMemo(
+        () => historyLines.filter((l) => l.type !== 'blank').length,
+        [historyLines]
+      );
+
+      const peLineCount = useMemo(
+        () => peLines.filter((l) => l.type !== 'blank').length,
+        [peLines]
+      );
+
+      const nonBlankLineCount = historyLineCount + peLineCount;
 
       // Clipboard Copy using document.execCommand('copy') for iframe & local file:// reliability
-      const handleCopyOutput = () => {
-        if (!plainTextOutput) return;
+      const copyTextToClipboard = (text, setCopiedState, timeoutRef) => {
+        if (!text) return;
         const textarea = document.createElement('textarea');
-        textarea.value = plainTextOutput;
+        textarea.value = text;
         textarea.setAttribute('readonly', '');
         textarea.style.position = 'fixed';
         textarea.style.top = '-9999px';
@@ -775,10 +813,10 @@
 
         try {
           document.execCommand('copy');
-          setCopied(true);
-          if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
-          copyTimeoutRef.current = setTimeout(() => {
-            setCopied(false);
+          setCopiedState(true);
+          if (timeoutRef.current) clearTimeout(timeoutRef.current);
+          timeoutRef.current = setTimeout(() => {
+            setCopiedState(false);
           }, 2000);
         } catch (err) {
           console.error('Copy failed:', err);
@@ -786,6 +824,45 @@
           document.body.removeChild(textarea);
         }
       };
+
+      const handleCopyHistory = () =>
+        copyTextToClipboard(plainHistoryOutput, setCopiedHistory, historyCopyTimeoutRef);
+
+      const handleCopyPE = () =>
+        copyTextToClipboard(plainPeOutput, setCopiedPE, peCopyTimeoutRef);
+
+      const renderSummaryLines = (lines) =>
+        lines.map((line, idx) => {
+          if (line.type === 'blank') {
+            return <div key={idx} className="h-3.5" />;
+          }
+          if (line.type === 'title') {
+            return (
+              <div key={idx} className="text-slate-200 font-semibold mb-1">
+                {line.text}
+              </div>
+            );
+          }
+          if (line.type === 'positive') {
+            return (
+              <div key={idx} className="text-teal-300 break-words">
+                {line.text}
+              </div>
+            );
+          }
+          if (line.type === 'notes') {
+            return (
+              <div key={idx} className="text-amber-300 break-words whitespace-pre-wrap">
+                {line.text}
+              </div>
+            );
+          }
+          return (
+            <div key={idx} className="text-slate-400 break-words">
+              {line.text}
+            </div>
+          );
+        });
 
       const checkedCountInCurrentTab = useMemo(
         () => currentSymptoms.filter((s) => s.checked).length,
@@ -1086,13 +1163,13 @@
                   <TerminalIcon className="w-4 h-4 text-teal-400" />
                   <span>Clinical Summary</span>
                 </div>
-                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700/80">
                   {nonBlankLineCount} {nonBlankLineCount === 1 ? 'line' : 'lines'}
                 </span>
               </div>
 
               {/* Format Toggle Checkboxes */}
-              <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
+              <div className="px-4 py-2.5 border-b border-slate-800/90 bg-slate-900/90 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-300">
                 <label className="inline-flex items-center gap-2 cursor-pointer select-none hover:text-white transition">
                   <input
                     type="checkbox"
@@ -1114,84 +1191,113 @@
                 </label>
               </div>
 
-              {/* Monospace Live Output Preview (select-all) */}
-              <div className="p-4 bg-slate-950/70 min-h-[260px] max-h-[52vh] overflow-y-auto font-mono text-[13px] leading-relaxed select-all">
-                {formattedOutputLines.length === 0 ? (
-                  <p className="text-slate-500 italic select-none">
-                    尚未勾選任何病徵（可勾選病徵或開啟「包含未勾選項目 (-ve)」）
-                  </p>
-                ) : (
-                  formattedOutputLines.map((line, idx) => {
-                    if (line.type === 'blank') {
-                      return <div key={idx} className="h-4" />;
-                    }
-                    if (line.type === 'title') {
-                      return (
-                        <div key={idx} className="text-slate-200 font-semibold mb-1">
-                          {line.text}
-                        </div>
-                      );
-                    }
-                    if (line.type === 'positive') {
-                      return (
-                        <div key={idx} className="text-teal-300 break-words">
-                          {line.text}
-                        </div>
-                      );
-                    }
-                    if (line.type === 'notes') {
-                      return (
-                        <div key={idx} className="text-amber-300 break-words whitespace-pre-wrap">
-                          {line.text}
-                        </div>
-                      );
-                    }
-                    return (
-                      <div key={idx} className="text-slate-400 break-words">
-                        {line.text}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+              {/* Monospace Live Output Preview (Split: History & Physical Exam) */}
+              <div className="p-3.5 bg-slate-950/70 max-h-[58vh] overflow-y-auto space-y-3.5">
+                {/* 1. History Section */}
+                <div className="bg-slate-900/80 border border-slate-800 rounded-lg overflow-hidden">
+                  <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">
+                        History
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/80">
+                        {historyLineCount}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyHistory}
+                      disabled={historyLines.length === 0}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+                        copiedHistory
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
+                      }`}
+                    >
+                      {copiedHistory ? (
+                        <>
+                          <CheckIcon className="w-3.5 h-3.5" />
+                          <span>已複製</span>
+                        </>
+                      ) : (
+                        <>
+                          <CopyIcon className="w-3.5 h-3.5" />
+                          <span>複製 History</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
-              {/* Bottom Additional Clinical Notes & Copy Button */}
-              <div className="p-3.5 border-t border-slate-800 bg-slate-900 space-y-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1.5">
-                    診斷／處方／額外備註 (自動加上 Notes: 前綴)
-                  </label>
-                  <input
-                    type="text"
-                    value={currentAdditionalNotes}
-                    onChange={(e) => handleAdditionalNotesChange(e.target.value)}
-                    placeholder="例: Imp: Viral URTI. Plan: Panadol PRN, rest, hydration"
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-950/90 border border-slate-700/80 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500/40 transition"
-                  />
+                  <div className="p-3 min-h-[110px] font-mono text-[13px] leading-relaxed select-all">
+                    {historyLines.length === 0 ? (
+                      <p className="text-slate-500 italic text-xs select-none">
+                        尚未勾選任何病徵（可勾選病徵或開啟「包含未勾選項目 (-ve)」）
+                      </p>
+                    ) : (
+                      renderSummaryLines(historyLines)
+                    )}
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCopyOutput}
-                  disabled={formattedOutputLines.length === 0}
-                  className={`w-full py-2.5 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed ${
-                    copied
-                      ? 'bg-emerald-500 text-white shadow-emerald-500/20'
-                      : 'bg-teal-500 hover:bg-teal-400 text-slate-950'
-                  }`}
-                >
-                  {copied ? (
-                    <>
-                      <CheckIcon className="w-4 h-4" />
-                      <span>已複製</span>
-                    </>
-                  ) : (
-                    <>
-                      <CopyIcon className="w-4 h-4" />
-                      <span>複製摘要</span>
-                    </>
-                  )}
-                </button>
+                {/* 2. Physical Exam Section */}
+                <div className="bg-slate-900/80 border border-slate-800 rounded-lg overflow-hidden">
+                  <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+                        Physical Exam
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/80">
+                        {peLineCount}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyPE}
+                      disabled={peLines.length === 0}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+                        copiedPE
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                      }`}
+                    >
+                      {copiedPE ? (
+                        <>
+                          <CheckIcon className="w-3.5 h-3.5" />
+                          <span>已複製</span>
+                        </>
+                      ) : (
+                        <>
+                          <CopyIcon className="w-3.5 h-3.5" />
+                          <span>複製 PE</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="p-3 min-h-[72px] font-mono text-[13px] leading-relaxed select-all">
+                    {peLines.length === 0 ? (
+                      <p className="text-slate-500 italic text-xs select-none">
+                        暫無 Physical Exam 項目
+                      </p>
+                    ) : (
+                      renderSummaryLines(peLines)
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Additional Clinical Notes */}
+              <div className="p-3.5 border-t border-slate-800 bg-slate-900">
+                <label className="block text-[11px] font-medium text-slate-400 mb-1.5">
+                  診斷／處方／額外備註 (自動加上 Notes: 前綴，附於 History 下方)
+                </label>
+                <input
+                  type="text"
+                  value={currentAdditionalNotes}
+                  onChange={(e) => handleAdditionalNotesChange(e.target.value)}
+                  placeholder="例: Imp: Viral URTI. Plan: Panadol PRN, rest, hydration"
+                  className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-950/90 border border-slate-700/80 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500/40 transition"
+                />
               </div>
             </aside>
 
